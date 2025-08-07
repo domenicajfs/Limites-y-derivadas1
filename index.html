@@ -1,0 +1,299 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Calculadora de Derivadas y Límites</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/mathjs/11.11.0/math.min.js"></script>
+  <script src="https://cdn.plot.ly/plotly-2.20.0.min.js"></script>
+  <!-- MathJax para renderizar fórmulas LaTeX -->
+  <script src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      background-color: #e0f7f9;
+      color: #004d4d;
+      padding: 20px;
+    }
+    h1, h2 {
+      color: #007f7f;
+    }
+    input, button {
+      padding: 10px;
+      margin: 5px;
+      border-radius: 5px;
+      border: 1px solid #007f7f;
+    }
+    button {
+      background-color: #00bfbf;
+      color: white;
+      cursor: pointer;
+    }
+    button:hover {
+      background-color: #009999;
+    }
+    .resultado, .pasos {
+      background-color: #ffffff;
+      padding: 15px;
+      border-radius: 10px;
+      margin-top: 20px;
+      border: 1px solid #007f7f;
+      white-space: pre-wrap;
+    }
+    .resaltado {
+      font-weight: bold;
+      color: #006666;
+    }
+    table {
+      border-collapse: collapse;
+      margin-top: 10px;
+    }
+    th, td {
+      border: 1px solid #007f7f;
+      padding: 8px;
+      text-align: center;
+    }
+  </style>
+</head>
+<body>
+  <h1>Calculadora de Derivadas y Límites</h1>
+  <label for="funcion">Ingresa una función f(x):</label>
+  <input type="text" id="funcion" placeholder="Ej: (3*x^2 + 1)/(x - 2)">
+  <button id="btnCalcular">Calcular Derivada</button>
+
+  <div class="resultado" id="respuestaDirecta"></div>
+  <div class="pasos" id="pasosDerivada"></div>
+  <div class="pasos" id="pasosLimite"></div>
+  <div class="resultado" id="tablaValores"></div>
+  <div id="grafica"></div>
+
+  <script>
+    // Función para escapar texto para LaTeX (opcional, simple)
+    function latexEscape(str) {
+      return str.replace(/_/g, '\\_');
+    }
+
+    // Detectar regla del cociente
+    function esCociente(node) {
+      return node.type === 'OperatorNode' && node.op === '/';
+    }
+
+    // Detectar regla del producto
+    function esProducto(node) {
+      return node.type === 'OperatorNode' && node.op === '*';
+    }
+
+    // Función para convertir nodo mathjs a LaTeX
+    function nodeToLatex(node) {
+      try {
+        return node ? node.toTex({ parenthesis: 'keep', implicit: 'show' }) : '';
+      } catch {
+        return node ? node.toString() : '';
+      }
+    }
+
+    function calcularDerivada() {
+      const exprInput = document.getElementById("funcion").value.trim();
+      if (!exprInput) {
+        alert("Por favor, ingresa una función válida.");
+        return;
+      }
+
+      let fNode;
+      try {
+        fNode = math.parse(exprInput);
+      } catch {
+        alert("Función inválida. Revisa la sintaxis.");
+        return;
+      }
+
+      let derivadaNode;
+      try {
+        derivadaNode = math.derivative(fNode, 'x');
+      } catch {
+        alert("Error al calcular la derivada.");
+        return;
+      }
+
+      const derivadaStr = derivadaNode.toString();
+
+      // Mostrar respuesta directa con LaTeX
+      document.getElementById("respuestaDirecta").innerHTML =
+        `<h2>Respuesta directa</h2>
+         <p>La derivada de \\( f(x) = ${nodeToLatex(fNode)} \\) es:</p>
+         <p class="resaltado">\\[ f'(x) = ${nodeToLatex(derivadaNode)} \\]</p>`;
+      MathJax.typesetPromise();
+
+      // Procedimiento paso a paso
+      let pasosHTML = '<h2>Procedimiento paso a paso</h2>';
+
+      if (esCociente(fNode)) {
+        // Regla del cociente
+        const u = fNode.args[0];
+        const v = fNode.args[1];
+        const du = math.derivative(u, 'x');
+        const dv = math.derivative(v, 'x');
+
+        pasosHTML += `<p>Sea \\( h(x) = \\frac{u}{v} = \\frac{${nodeToLatex(u)}}{${nodeToLatex(v)}} \\)</p>`;
+        pasosHTML += `<p>Usamos la regla del cociente:</p>`;
+        pasosHTML += `<p>\\[
+          \\frac{d}{dx}\\left(\\frac{u}{v}\\right) = \\frac{u'v - uv'}{v^2}
+        \\]</p>`;
+        pasosHTML += `<p>donde</p>`;
+        pasosHTML += `<p>\\[
+          u = ${nodeToLatex(u)}, \\quad v = ${nodeToLatex(v)}
+        \\]</p>`;
+
+        pasosHTML += `<p><strong>Paso 1:</strong> Derivamos \\( u \\) y \\( v \\):</p>`;
+        pasosHTML += `<p>\\[
+          u' = ${nodeToLatex(du)}, \\quad v' = ${nodeToLatex(dv)}
+        \\]</p>`;
+
+        pasosHTML += `<p><strong>Paso 2:</strong> Aplicamos la regla del cociente:</p>`;
+        pasosHTML += `<p>\\[
+          h'(x) = \\frac{(${nodeToLatex(du)})(${nodeToLatex(v)}) - (${nodeToLatex(u)})(${nodeToLatex(dv)})}{(${nodeToLatex(v)})^2}
+        \\]</p>`;
+
+        pasosHTML += `<p><strong>Paso 3:</strong> Expandimos y simplificamos el numerador:</p>`;
+        // Aquí podríamos intentar expandir el numerador, pero mathjs no tiene expand nativo, podemos usar simplify
+        const numerador = math.simplify(
+          math.parse(`(${du.toString()})*(${v.toString()}) - (${u.toString()})*(${dv.toString()})`)
+        );
+        pasosHTML += `<p>\\[
+          ${nodeToLatex(numerador)} 
+        \\]</p>`;
+
+        pasosHTML += `<p><strong>Paso 4:</strong> Derivada final simplificada:</p>`;
+        pasosHTML += `<p class="resaltado">\\[
+          h'(x) = \\frac{${nodeToLatex(derivadaNode.args[0])}}{${nodeToLatex(derivadaNode.args[1])}}
+        \\]</p>`;
+
+      } else if (esProducto(fNode)) {
+        // Regla del producto
+        const u = fNode.args[0];
+        const v = fNode.args[1];
+        const du = math.derivative(u, 'x');
+        const dv = math.derivative(v, 'x');
+
+        pasosHTML += `<p>Sea \\( f(x) = u \\cdot v = ${nodeToLatex(u)} \\cdot ${nodeToLatex(v)} \\)</p>`;
+        pasosHTML += `<p>Usamos la regla del producto:</p>`;
+        pasosHTML += `<p>\\[
+          \\frac{d}{dx}(uv) = u'v + uv'
+        \\]</p>`;
+        pasosHTML += `<p>donde</p>`;
+        pasosHTML += `<p>\\[
+          u = ${nodeToLatex(u)}, \\quad v = ${nodeToLatex(v)}
+        \\]</p>`;
+
+        pasosHTML += `<p><strong>Paso 1:</strong> Derivamos \\( u \\) y \\( v \\):</p>`;
+        pasosHTML += `<p>\\[
+          u' = ${nodeToLatex(du)}, \\quad v' = ${nodeToLatex(dv)}
+        \\]</p>`;
+
+        pasosHTML += `<p><strong>Paso 2:</strong> Aplicamos la regla del producto:</p>`;
+        pasosHTML += `<p>\\[
+          f'(x) = (${nodeToLatex(du)})(${nodeToLatex(v)}) + (${nodeToLatex(u)})(${nodeToLatex(dv)})
+        \\]</p>`;
+
+        pasosHTML += `<p><strong>Paso 3:</strong> Simplificamos la expresión:</p>`;
+        pasosHTML += `<p class="resaltado">\\[
+          f'(x) = ${nodeToLatex(derivadaNode)}
+        \\]</p>`;
+
+      } else {
+        // Caso general (sumas, potencias, etc.)
+        pasosHTML += `<p>La función no es un cociente ni un producto simple.</p>`;
+        pasosHTML += `<p>Derivamos término a término si es suma:</p>`;
+
+        if (fNode.type === 'OperatorNode' && fNode.op === '+') {
+          const derivTerminos = [];
+          fNode.args.forEach((term, i) => {
+            const derivTerm = math.derivative(term, 'x');
+            pasosHTML += `<p><strong>Paso ${i+1}:</strong> Derivar \\( ${nodeToLatex(term)} \\) = \\( ${nodeToLatex(derivTerm)} \\)</p>`;
+            derivTerminos.push(derivTerm.toString());
+          });
+          pasosHTML += `<p>Sumamos las derivadas:</p>`;
+          pasosHTML += `<p class="resaltado">\\( ${derivTerminos.map(t => nodeToLatex(math.parse(t))).join(' + ')} \\)</p>`;
+          pasosHTML += `<p>Expresión final simplificada:</p>`;
+          pasosHTML += `<p class="resaltado">\\( f'(x) = ${nodeToLatex(derivadaNode)} \\)</p>`;
+        } else {
+          pasosHTML += `<p>Derivada de la función completa:</p>`;
+          pasosHTML += `<p class="resaltado">\\( f'(x) = ${nodeToLatex(derivadaNode)} \\)</p>`;
+        }
+      }
+
+      document.getElementById("pasosDerivada").innerHTML = pasosHTML;
+      MathJax.typesetPromise();
+
+      // Procedimiento con definición de límite (simplificado)
+      const pasosLim = [];
+      pasosLim.push("<h2>Cálculo de la derivada con la definición de límite</h2>");
+      pasosLim.push("<p><strong>Fórmula aplicada:</strong> <span class='resaltado'>\\[ f'(x) = \\lim_{h \\to 0} \\frac{f(x+h) - f(x)}{h} \\]</span></p>");
+
+      function replaceXwithXplusH(str) {
+        return str.replace(/\bx\b/g, '(x+h)');
+      }
+
+      const exprXplusH = replaceXwithXplusH(exprInput);
+      let f_xh_str = '';
+      try {
+        f_xh_str = math.simplify(exprXplusH).toString();
+      } catch {
+        f_xh_str = exprXplusH;
+      }
+
+      let f_x_str = '';
+      try {
+        f_x_str = math.simplify(exprInput).toString();
+      } catch {
+        f_x_str = exprInput;
+      }
+
+      pasosLim.push(`<p><strong>Paso 1:</strong> \\( f(x+h) = ${f_xh_str} \\)</p>`);
+      pasosLim.push(`<p><strong>Paso 2:</strong> \\( f(x) = ${f_x_str} \\)</p>`);
+      pasosLim.push(`<p><strong>Paso 3:</strong> \\( f(x+h) - f(x) = (${f_xh_str}) - (${f_x_str}) \\)</p>`);
+      pasosLim.push(`<p><strong>Paso 4:</strong> \\( \\frac{f(x+h) - f(x)}{h} = \\frac{(${f_xh_str}) - (${f_x_str})}{h} \\)</p>`);
+      pasosLim.push(`<p><strong>Paso 5:</strong> Simplificamos la expresión.</p>`);
+      pasosLim.push(`<p><strong>Paso 6:</strong> Evaluamos el límite cuando \\( h \\to 0 \\).</p>`);
+      pasosLim.push(`<p><strong>Paso 7:</strong> Obtenemos el resultado simbólico.</p>`);
+      pasosLim.push(`<p><strong>Paso 8:</strong> Resultado final: <span class='resaltado'>\\( f'(x) = ${nodeToLatex(derivadaNode)} \\)</span></p>`);
+
+      document.getElementById("pasosLimite").innerHTML = pasosLim.join('');
+      MathJax.typesetPromise();
+
+      // Tabla de valores
+      let tablaHTML = "<h2>Tabla de valores para f(x)</h2><table><tr><th>x</th><th>f(x)</th></tr>";
+      for (let i = -5; i <= 5; i++) {
+        try {
+          const val = math.evaluate(exprInput, { x: i });
+          tablaHTML += `<tr><td>${i}</td><td>${val.toFixed(4)}</td></tr>`;
+        } catch (e) {
+          tablaHTML += `<tr><td>${i}</td><td>Indefinido</td></tr>`;
+        }
+      }
+      tablaHTML += "</table>";
+      document.getElementById("tablaValores").innerHTML = tablaHTML;
+
+      // Gráfica
+      const xValues = math.range(-10, 10, 0.1).toArray();
+      const yValues = xValues.map(x => {
+        try {
+          return math.evaluate(exprInput, { x });
+        } catch {
+          return null;
+        }
+      });
+      const trace = {
+        x: xValues,
+        y: yValues,
+        mode: 'lines',
+        name: 'f(x)',
+        line: { color: '#00bfbf' }
+      };
+      Plotly.newPlot('grafica', [trace], { title: 'Gráfica de f(x)' });
+    }
+
+    document.getElementById('btnCalcular').addEventListener('click', calcularDerivada);
+  </script>
+</body>
+</html>
